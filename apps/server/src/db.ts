@@ -1,7 +1,18 @@
 import { PrismaClient } from '@prisma/client';
 import { AppConfigPublic, PublicUser, RoleName, ScreenQualityPreset } from '@connectdesk/shared';
+import { config } from './config.js';
 
-export const prisma = new PrismaClient();
+const globalForPrisma = globalThis as unknown as { __cdPrisma?: PrismaClient };
+
+export const prisma =
+  globalForPrisma.__cdPrisma ??
+  new PrismaClient(
+    config.databaseUrl ? { datasources: { db: { url: config.databaseUrl } } } : undefined,
+  );
+
+if (!globalForPrisma.__cdPrisma) {
+  globalForPrisma.__cdPrisma = prisma;
+}
 
 export function toPublicUser(user: {
   id: string;

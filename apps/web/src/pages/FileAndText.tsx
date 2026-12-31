@@ -272,10 +272,28 @@ export function LiveTextPanel({
     };
   }, [socket, meetingId, onTextsChange]);
 
-  const publish = () => {
-    if (!draft.trim() || !socket) return;
-    socket.emit(SOCKET_EVENTS.TEXT_PUBLISH, { meetingId, content: draft.trim(), isLiveBanner: true });
-    setDraft('');
+  const publish = async () => {
+    const content = draft.trim();
+    if (!content) return;
+    if (socket?.connected) {
+      socket.emit(SOCKET_EVENTS.TEXT_PUBLISH, { meetingId, content, isLiveBanner: true });
+      setDraft('');
+      return;
+    }
+    try {
+      const res = await api<{ text: SharedTextEntry }>(`/api/meetings/${meetingId}/texts`, {
+        method: 'POST',
+        body: JSON.stringify({ content, isLiveBanner: true }),
+      });
+      setTexts((prev) => {
+        const next = [res.text, ...prev];
+        onTextsChange?.(next);
+        return next;
+      });
+      setDraft('');
+    } catch (err) {
+      push((err as Error).message, 'error');
+    }
   };
 
   const clearAll = () => {

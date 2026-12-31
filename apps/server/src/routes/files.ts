@@ -17,12 +17,20 @@ export const filesRouter = Router();
 
 filesRouter.use(requireAuth);
 
-ensureUploadDir();
+try {
+  ensureUploadDir();
+} catch (err) {
+  console.warn('Upload directory initialization skipped:', err);
+}
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    ensureUploadDir();
-    cb(null, resolveSafePath('placeholder.txt').replace(/placeholder\.txt$/, ''));
+    try {
+      ensureUploadDir();
+      cb(null, resolveSafePath('placeholder.txt').replace(/placeholder\.txt$/, ''));
+    } catch (err) {
+      cb(err as Error, '');
+    }
   },
   filename: (_req, file, cb) => {
     try {

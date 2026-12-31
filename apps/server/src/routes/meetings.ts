@@ -652,3 +652,53 @@ meetingsRouter.get(
     });
   }),
 );
+
+// Publish shared text over HTTP (fallback when WebSocket transport is unavailable, e.g. serverless)
+meetingsRouter.post(
+  '/:id/texts',
+  asyncHandler(async (req, res) => {
+    const meetingId = String(req.params.id);
+    const userId = req.auth!.sub;
+    const role = req.auth!.role;
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const isLiveBanner = req.body?.isLiveBanner !== false;
+
+    if (!content || content.length > 4000) {
+      res.status(400).json({ error: 'Text must be between 1 and 4000 characters' });
+      return;
+    }
+
+    const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
+    if (!meeting || meeting.status === 'ENDED') {
+      res.status(404).json({ error: 'Active meeting not found' });
+      return;
+    }
+
+    const isPrivileged =
+      role === ROLES.SUPER_ADMIN || role === ROLES.TEACHER || meeting.hostId === userId;
+    const perms = parsePermissions(meeting.permissionsJson);
+    if (!isPrivileged && !perms.allowStudentLiveText) {
+      res.status(403).json({ error: 'Only authorized hosts/teachers can publish live text' });
+      return;
+    }
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const saved = await prisma.sharedText.create({
+      data: { meetingId, authorId: userId, content, isLiveBanner },
+    });
+
+    const entry = {
+      id: saved.id,
+      meetingId,
+      authorId: userId,
+      authorName: user.fullName,
+      authorCode: user.userCode,
+      content: saved.content,
+      isLiveBanner: saved.isLiveBanner,
+      createdAt: saved.createdAt.toISOString(),
+    };
+
+    getIO()?.to(meetingId).emit(SOCKET_EVENTS.TEXT_RECEIVED, entry);
+    res.status(201).json({ text: entry });
+  }),
+);

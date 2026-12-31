@@ -46,18 +46,30 @@ export function createApp() {
 
   // Health check
   app.get('/api/health', async (_req, res) => {
+    if (!config.databaseUrl) {
+      res.status(503).json({
+        status: 'degraded',
+        appName: config.appName,
+        database: 'not_configured',
+        error: 'DATABASE_URL (or POSTGRES_PRISMA_URL) is not configured on the server.',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
     let dbOk = false;
+    let dbErr: string | undefined;
     try {
       await prisma.$queryRaw`SELECT 1`;
       dbOk = true;
-    } catch {
+    } catch (err) {
       dbOk = false;
+      dbErr = config.isProd ? 'unreachable' : (err as Error).message;
     }
     const settings = dbOk ? await getSystemSettings().catch(() => null) : null;
     res.status(dbOk ? 200 : 503).json({
       status: dbOk ? 'ok' : 'degraded',
       appName: settings?.appName || config.appName,
-      database: dbOk ? 'connected' : 'unreachable',
+      database: dbOk ? 'connected' : dbErr || 'unreachable',
       timestamp: new Date().toISOString(),
     });
   });
@@ -67,15 +79,17 @@ export function createApp() {
   app.use('/api/meetings', meetingsRouter);
   app.use('/api/files', filesRouter);
 
-  // Serve built web app in production / single-server LAN mode
-  const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const webDist = path.resolve(__dirname, '../../web/dist');
-  if (fs.existsSync(webDist)) {
-    app.use(express.static(webDist));
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) return next();
-      res.sendFile(path.join(webDist, 'index.html'));
-    });
+  // Serve built web app in local / single-server LAN mode (Vercel CDN serves static files directly)
+  if (!config.isVercel) {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const webDist = path.resolve(__dirname, '../../web/dist');
+    if (fs.existsSync(webDist)) {
+      app.use(express.static(webDist));
+      app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) return next();
+        res.sendFile(path.join(webDist, 'index.html'));
+      });
+    }
   }
 
   app.use(errorHandler);
