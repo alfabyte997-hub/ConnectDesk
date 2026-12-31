@@ -1,0 +1,31 @@
+{
+  "name": "connectdesk",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ConnectDesk - Full-stack collaboration, multi-PC screen sharing, file and live text platform",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace @connectdesk/shared run build",
+    "build:server": "npm --workspace @connectdesk/server run build",
+    "build:web": "npm --workspace @connectdesk/web run build",
+    "build:desktop": "npm --workspace @connectdesk/desktop run build",
+    "build": "npm run build:shared && npm run build:server && npm run build:web && npm run build:desktop",
+    "dev:server": "npm --workspace @connectdesk/server run dev",
+    "dev:web": "npm --workspace @connectdesk/web run dev",
+    "dev:desktop": "npm --workspace @connectdesk/desktop run start",
+    "db:generate": "npm --workspace @connectdesk/server run db:generate",
+    "db:migrate": "npm --workspace @connectdesk/server run db:migrate",
+    "db:push": "npm --workspace @connectdesk/server run db:push",
+    "db:seed": "npm --workspace @connectdesk/server run db:seed",
+    "test": "npm --workspace @connectdesk/server run test",
+    "typecheck": "npm run build:shared && npm --workspace @connectdesk/server run typecheck && npm --workspace @connectdesk/web run typecheck && npm --workspace @connectdesk/desktop run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

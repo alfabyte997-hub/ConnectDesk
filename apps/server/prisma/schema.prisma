@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  ACTIVE
+  ENDED
+}
+
+enum ScreenPermissionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  users       User[]
+  createdAt   DateTime @default(now())
+}
+
+model User {
+  id               String        @id @default(cuid())
+  userCode         String        @unique
+  fullName         String
+  username         String        @unique
+  passwordHash     String
+  recoveryCodeHash String?
+  email            String?       @unique
+  phone            String?
+  status           AccountStatus @default(ACTIVE)
+  roleId           String
+  role             Role          @relation(fields: [roleId], references: [id])
+  lastLoginAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  sessions              UserSession[]
+  hostedMeetings        Meeting[]               @relation("MeetingHost")
+  participations        MeetingParticipant[]
+  sentInvitations       MeetingInvitation[]     @relation("InvitationCreator")
+  screenShares          ScreenShareSession[]
+  screenRequestsSent    ScreenSharePermission[] @relation("ScreenRequester")
+  screenRequestsTarget  ScreenSharePermission[] @relation("ScreenTarget")
+  uploadedFiles         SharedFile[]            @relation("FileUploader")
+  receivedFiles         SharedFile[]            @relation("FileRecipient")
+  sharedTexts           SharedText[]
+  activityLogs          ActivityLog[]
+
+  @@index([status])
+  @@index([roleId])
+}
+
+model UserSession {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  ipAddress    String?
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  lastActiveAt DateTime  @default(now())
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Meeting {
+  id              String        @id @default(cuid())
+  meetingCode     String        @unique
+  title           String
+  description     String?
+  hostId          String
+  host            User          @relation("MeetingHost", fields: [hostId], references: [id])
+  isPublic        Boolean       @default(true)
+  passwordHash    String?
+  status          MeetingStatus @default(SCHEDULED)
+  maxParticipants Int           @default(30)
+  permissionsJson Json
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  participants          MeetingParticipant[]
+  invitations           MeetingInvitation[]
+  screenShareSessions   ScreenShareSession[]
+  screenSharePermission ScreenSharePermission[]
+  sharedFiles           SharedFile[]
+  sharedTexts           SharedText[]
+
+  @@index([status])
+  @@index([hostId])
+  @@index([createdAt])
+}
+
+model MeetingParticipant {
+  id        String    @id @default(cuid())
+  meetingId String
+  meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isMuted   Boolean   @default(false)
+  removed   Boolean   @default(false)
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+
+  @@unique([meetingId, userId])
+  @@index([meetingId, leftAt])
+}
+
+model MeetingInvitation {
+  id          String    @id @default(cuid())
+  meetingId   String
+  meeting     Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  token       String    @unique
+  createdById String
+  createdBy   User      @relation("InvitationCreator", fields: [createdById], references: [id])
+  maxUses     Int       @default(50)
+  usedCount   Int       @default(0)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([meetingId])
+}
+
+model ScreenShareSession {
+  id          String    @id @default(cuid())
+  meetingId   String
+  meeting     Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceLabel String    @default("Screen")
+  quality     String    @default("balanced")
+  active      Boolean   @default(true)
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+
+  @@index([meetingId, active])
+  @@index([userId, active])
+}
+
+model ScreenSharePermission {
+  id            String                 @id @default(cuid())
+  meetingId     String
+  meeting       Meeting                @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  requesterId   String
+  requester     User                   @relation("ScreenRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetUserId  String
+  targetUser    User                   @relation("ScreenTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  message       String?
+  status        ScreenPermissionStatus @default(PENDING)
+  requestedAt   DateTime               @default(now())
+  respondedAt   DateTime?
+
+  @@index([meetingId, targetUserId, status])
+}
+
+model SharedFile {
+  id           String   @id @default(cuid())
+  meetingId    String
+  meeting      Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  uploaderId   String
+  uploader     User     @relation("FileUploader", fields: [uploaderId], references: [id])
+  recipientId  String?
+  recipient    User?    @relation("FileRecipient", fields: [recipientId], references: [id])
+  originalName String
+  storageKey   String   @unique
+  mimeType     String
+  extension    String
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
+
+  @@index([meetingId, createdAt])
+  @@index([recipientId])
+}
+
+model SharedText {
+  id           String   @id @default(cuid())
+  meetingId    String
+  meeting      Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       User     @relation(fields: [authorId], references: [id])
+  content      String
+  isLiveBanner Boolean  @default(true)
+  clearedAt    DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([meetingId, createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String?
+  entityId  String?
+  ipAddress String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
