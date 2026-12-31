@@ -1,5 +1,13 @@
-import { createApp } from '../apps/server/dist/index.js';
+let appPromise: Promise<(req: unknown, res: unknown) => unknown> | null = null;
 
-const app = createApp();
+function getApp() {
+  if (!appPromise) {
+    appPromise = import('../apps/server/dist/index.js').then((m) => m.createApp() as unknown as (req: unknown, res: unknown) => unknown);
+  }
+  return appPromise;
+}
 
-export default app;
+export default async function handler(req: unknown, res: unknown) {
+  const app = await getApp();
+  return app(req, res);
+}
